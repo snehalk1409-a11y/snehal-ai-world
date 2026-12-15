@@ -1,9 +1,26 @@
-// Snehal AI World API. Provider secrets must be configured in Render, never in GitHub.
+// Snehal AI World API. Secrets belong in Render environment settings only.
 const http=require('node:http');
 const PORT=Number(process.env.PORT||3000);
 const origins=(process.env.ALLOWED_ORIGINS||'https://snehalk1409-a11y.github.io').split(',').map(s=>s.trim()).filter(Boolean);
-const providerReady=()=>Boolean(process.env.AI_VIDEO_API_KEY&&process.env.AI_VIDEO_PROVIDER);
+const supabaseUrl=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
+const supabasePublicKey=process.env.SUPABASE_ANON_KEY||'';
+const replicateToken=process.env.REPLICATE_API_TOKEN||'';
+const replicateModel=process.env.REPLICATE_MODEL||'';
+const maxDailyJobs=Math.max(0,Number(process.env.MAX_DAILY_VIDEO_JOBS||0));
+const usage=new Map(); // Additional provider-side spending cap is REQUIRED before enabling paid jobs.
 function send(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));}
+function providerReady(){return Boolean(replicateToken&&replicateModel&&maxDailyJobs>0&&supabaseUrl&&supabasePublicKey);}
+async function auth(req){
+ const token=(req.headers.authorization||'').match(/^Bearer (.+)$/i)?.[1];
+ if(!token||!supabaseUrl||!supabasePublicKey)return null;
+ const response=await fetch(supabaseUrl+'/auth/v1/user',{headers:{apikey:supabasePublicKey,Authorization:'Bearer '+token},signal:AbortSignal.timeout(8000)});
+ if(!response.ok)return null;
+ const user=await response.json();return user&&user.id?user:null;
+}
+async function readBody(req){
+ let body='';for await(const chunk of req){body+=chunk;if(body.length>20000)throw Error('REQUEST_TOO_LARGE');}
+ try{return JSON.parse(body)}catch{throw Error('INVALID_JSON')}
+}
 const server=http.createServer(async(req,res)=>{
  const origin=req.headers.origin;
  if(origin&&origins.includes(origin)){res.setHeader('access-control-allow-origin',origin);res.setHeader('vary','Origin');}
@@ -11,16 +28,31 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('access-control-allow-headers','Content-Type, Authorization');
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  const path=new URL(req.url,'http://localhost').pathname;
- if(req.method==='GET'&&path==='/api/health')return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.2.0',timestamp:new Date().toISOString()});
- if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:false,video_provider_configured:providerReady(),payments:false,message:'Video provider integration is not enabled. No generation charges are possible.'});
+ if(req.method==='GET'&&path==='/api/health')return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.3.0',timestamp:new Date().toISOString()});
+ if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
  if(req.method==='POST'&&path==='/api/videos'){
   if(!origin||!origins.includes(origin))return send(res,403,{error:'ORIGIN_NOT_ALLOWED'});
-  let body='';try{for await(const chunk of req){body+=chunk;if(body.length>20000)return send(res,413,{error:'REQUEST_TOO_LARGE'});}}catch{return send(res,400,{error:'INVALID_BODY'});}
-  let payload;try{payload=JSON.parse(body)}catch{return send(res,400,{error:'INVALID_JSON'})}
+  let payload;try{payload=await readBody(req)}catch(e){return send(res,e.message==='REQUEST_TOO_LARGE'?413:400,{error:e.message})}
   if(typeof payload.prompt!=='string'||payload.prompt.trim().length<3||payload.prompt.length>4000)return send(res,400,{error:'INVALID_PROMPT',message:'Prompt must be 3–4000 characters.'});
-  return send(res,503,{error:'VIDEO_ENGINE_NOT_CONFIGURED',message:'Video generation is not connected yet. No credits have been charged.',provider_configured:providerReady()});
+  if(!providerReady())return send(res,503,{error:'VIDEO_ENGINE_NOT_CONFIGURED',message:'Paid video generation is disabled. No credits charged.'});
+  let user;try{user=await auth(req)}catch{return send(res,503,{error:'AUTH_UNAVAILABLE'})}
+  if(!user)return send(res,401,{error:'AUTH_REQUIRED'});
+  const today=new Date().toISOString().slice(0,10),key=today+':'+user.id;
+  const count=usage.get(key)||0;
+  if(count>=maxDailyJobs)return send(res,429,{error:'DAILY_LIMIT_REACHED'});
+  // Reserve before calling provider; a failed request still counts to prevent repeated paid attempts.
+  usage.set(key,count+1);
+  try{
+   const response=await fetch('https://api.replicate.com/v1/models/'+replicateModel+'/predictions',{
+    method:'POST',headers:{Authorization:'Bearer '+replicateToken,'Content-Type':'application/json','Prefer':'wait=0'},
+    body:JSON.stringify({input:{prompt:payload.prompt.trim()}}),signal:AbortSignal.timeout(12000)
+   });
+   const data=await response.json();
+   if(!response.ok)return send(res,502,{error:'PROVIDER_REJECTED',message:'Video provider rejected the request.',provider_status:response.status});
+   return send(res,202,{id:data.id,status:data.status||'starting',message:'Request accepted; generation may take time.'});
+  }catch{return send(res,502,{error:'PROVIDER_UNAVAILABLE'})}
  }
  return send(res,404,{error:'NOT_FOUND'});
 });
-server.requestTimeout=15000;
+server.requestTimeout=20000;
 server.listen(PORT,'0.0.0.0',()=>console.log('Snehal AI World API listening on '+PORT));
