@@ -1,0 +1,275 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account | Snehal AI World</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Arial,sans-serif;background:#101022;color:white}
+    header{padding:18px;background:#19192e;display:flex;justify-content:space-between;align-items:center;gap:12px}
+    a{color:#d9b6ff;text-decoration:none}
+    main{max-width:650px;margin:35px auto;padding:18px}
+    .card{background:#1e1e38;padding:25px;border-radius:18px;margin-bottom:20px}
+    h1,h2{margin-top:0}
+    input,textarea{width:100%;padding:13px;margin:9px 0;border:1px solid #555;border-radius:9px;background:#292944;color:white;font:inherit}
+    button{background:#a855f7;color:white;border:0;padding:12px 20px;border-radius:9px;cursor:pointer;margin:5px 5px 5px 0}
+    button:disabled{opacity:.6;cursor:wait}
+    .secondary{background:#41415c}
+    .danger{background:#a73550}
+    .hidden{display:none}
+    .project{border:1px solid #494963;border-radius:10px;padding:15px;margin-top:12px}
+    small{color:#bbb}
+    #message{min-height:24px;color:#d9b6ff;overflow-wrap:anywhere}
+  </style>
+</head>
+<body>
+<header>
+  <strong>Snehal AI World</strong>
+  <a href="templates.html">Templates</a>
+</header>
+
+<main>
+  <h1>My Account</h1>
+  <p id="message" role="status"></p>
+
+  <section id="authBox" class="card">
+    <h2 id="authTitle">Login</h2>
+    <form id="authForm">
+      <input id="email" type="email" placeholder="Email address" autocomplete="email" required>
+      <input id="password" type="password" placeholder="Password (minimum 6 characters)" minlength="6" autocomplete="current-password" required>
+      <button id="authButton" type="submit">Login</button>
+      <button id="toggleButton" class="secondary" type="button">Create account</button>
+    </form>
+  </section>
+
+  <section id="dashboard" class="hidden">
+    <div class="card">
+      <h2>Welcome!</h2>
+      <p id="userEmail"></p>
+      <button id="logoutButton" class="secondary">Logout</button>
+    </div>
+
+    <div class="card">
+      <h2>Create Video Project</h2>
+      <form id="projectForm">
+        <input id="projectTitle" placeholder="Project title" maxlength="120" required>
+        <input id="templateName" placeholder="Template name (optional)">
+        <textarea id="prompt" rows="4" placeholder="Describe your video idea"></textarea>
+        <button id="saveButton" type="submit">Save Project</button>
+      </form>
+      <small>Saving a project does not generate a video yet.</small>
+    </div>
+
+    <div class="card">
+      <h2>My Projects</h2>
+      <div id="projectList">Loading...</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://zsjervzgwvmdeyacgwuq.supabase.co";
+const SUPABASE_KEY = "sb_publishable_JEYP2wzGy0O66q0nxcIa6Q_jl0EMCXs";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+const $ = id => document.getElementById(id);
+let signupMode = false;
+let currentUser = null;
+
+function message(text) {
+  $("message").textContent = text;
+}
+
+function setBusy(id, busy) {
+  $(id).disabled = busy;
+}
+
+$("toggleButton").onclick = () => {
+  signupMode = !signupMode;
+  $("authTitle").textContent = signupMode ? "Sign Up" : "Login";
+  $("authButton").textContent = signupMode ? "Sign Up" : "Login";
+  $("toggleButton").textContent = signupMode
+    ? "Already have an account? Login"
+    : "Create account";
+  $("password").autocomplete = signupMode
+    ? "new-password"
+    : "current-password";
+  message("");
+};
+
+$("authForm").onsubmit = async event => {
+  event.preventDefault();
+  setBusy("authButton", true);
+  message("Please wait...");
+
+  try {
+    const email = $("email").value.trim();
+    const password = $("password").value;
+
+    const result = signupMode
+      ? await db.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: location.origin + location.pathname
+          }
+        })
+      : await db.auth.signInWithPassword({email, password});
+
+    if (result.error) throw result.error;
+
+    message(
+      signupMode && !result.data.session
+        ? "Account created. Check your email to confirm your account."
+        : "Success!"
+    );
+
+    $("password").value = "";
+    await refreshAccount();
+  } catch (error) {
+    message(error.message);
+  } finally {
+    setBusy("authButton", false);
+  }
+};
+
+$("logoutButton").onclick = async () => {
+  const {error} = await db.auth.signOut();
+  if (error) {
+    message(error.message);
+    return;
+  }
+  message("Logged out successfully.");
+  await refreshAccount();
+};
+
+async function refreshAccount() {
+  const {data, error} = await db.auth.getUser();
+
+  currentUser = error ? null : data.user;
+
+  $("authBox").classList.toggle("hidden", !!currentUser);
+  $("dashboard").classList.toggle("hidden", !currentUser);
+
+  if (!currentUser) {
+    $("projectList").replaceChildren();
+    return;
+  }
+
+  $("userEmail").textContent = currentUser.email || "";
+  await loadProjects();
+}
+
+$("projectForm").onsubmit = async event => {
+  event.preventDefault();
+  if (!currentUser) return;
+
+  setBusy("saveButton", true);
+
+  const project = {
+    user_id: currentUser.id,
+    title: $("projectTitle").value.trim(),
+    template_name: $("templateName").value.trim() || null,
+    prompt: $("prompt").value.trim() || null,
+    status: "draft"
+  };
+
+  const {error} = await db.from("projects").insert(project);
+
+  setBusy("saveButton", false);
+
+  if (error) {
+    message(error.message);
+    return;
+  }
+
+  $("projectForm").reset();
+  message("Project saved successfully!");
+  await loadProjects();
+};
+
+async function loadProjects() {
+  if (!currentUser) return;
+
+  const list = $("projectList");
+  list.textContent = "Loading projects...";
+
+  const {data, error} = await db
+    .from("projects")
+    .select("id,title,template_name,prompt,status,created_at")
+    .eq("user_id", currentUser.id)
+    .order("created_at", {ascending:false});
+
+  if (error) {
+    list.textContent = error.message;
+    return;
+  }
+
+  list.replaceChildren();
+
+  if (!data.length) {
+    list.textContent = "No projects yet.";
+    return;
+  }
+
+  for (const project of data) {
+    const box = document.createElement("div");
+    box.className = "project";
+
+    const heading = document.createElement("h3");
+    heading.textContent = project.title;
+
+    const details = document.createElement("p");
+    details.textContent =
+      "Template: " + (project.template_name || "None") +
+      " | Status: " + project.status;
+
+    const description = document.createElement("p");
+    description.textContent = project.prompt || "";
+
+    const remove = document.createElement("button");
+    remove.className = "danger";
+    remove.textContent = "Delete";
+
+    remove.onclick = async () => {
+      if (!confirm("Delete this project?")) return;
+
+      remove.disabled = true;
+
+      const {error} = await db
+        .from("projects")
+        .delete()
+        .eq("id", project.id)
+        .eq("user_id", currentUser.id);
+
+      if (error) {
+        message(error.message);
+        remove.disabled = false;
+      } else {
+        message("Project deleted.");
+        await loadProjects();
+      }
+    };
+
+    box.append(heading, details, description, remove);
+    list.append(box);
+  }
+}
+
+db.auth.onAuthStateChange(() => {
+  setTimeout(() => {
+    refreshAccount();
+  }, 0);
+});
+
+refreshAccount();
+</script>
+</body>
+</html>
