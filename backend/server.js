@@ -6,10 +6,11 @@ const supabaseUrl=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
 const supabasePublicKey=process.env.SUPABASE_ANON_KEY||'';
 const replicateToken=process.env.REPLICATE_API_TOKEN||'';
 const replicateModel=process.env.REPLICATE_MODEL||'';
-const maxDailyJobs=Math.max(0,Number(process.env.MAX_DAILY_VIDEO_JOBS||0));
-const jobs=new Map();\nconst usage=new Map(); // Additional provider-side spending cap is REQUIRED before enabling paid jobs.
+const maxDailyJobs=Math.max(0,Math.min(20,Math.floor(Number(process.env.MAX_DAILY_VIDEO_JOBS||0)||0)));
+const jobs=new Map();
+const usage=new Map(); // Additional provider-side spending cap is REQUIRED before enabling paid jobs.
 function send(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));}
-function providerReady(){return Boolean(replicateToken&&replicateModel&&maxDailyJobs>0&&supabaseUrl&&supabasePublicKey);}
+function providerReady(){return Boolean(process.env.ENABLE_PAID_VIDEO==='true'&&replicateToken&&replicateModel&&maxDailyJobs>0&&supabaseUrl&&supabasePublicKey);}
 async function auth(req){
  const token=(req.headers.authorization||'').match(/^Bearer (.+)$/i)?.[1];
  if(!token||!supabaseUrl||!supabasePublicKey)return null;
@@ -28,9 +29,9 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('access-control-allow-headers','Content-Type, Authorization');
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  const path=new URL(req.url,'http://localhost').pathname;
- if(req.method==='GET'&&path==='/api/health')return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.3.1',timestamp:new Date().toISOString()});
- if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
- if(req.method==='GET'&&/^\\/api\\/videos\\/[a-zA-Z0-9_-]+$/.test(path)){
+ if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.0',timestamp:new Date().toISOString()});
+ if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,browser_storyboard:true,voice_generation:false,message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
+ if(req.method==='GET'&&/^\/api\/videos\/[a-zA-Z0-9_-]+$/.test(path)){
   if(!origin||!origins.includes(origin))return send(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   let user;try{user=await auth(req)}catch{return send(res,503,{error:'AUTH_UNAVAILABLE'})}
   if(!user)return send(res,401,{error:'AUTH_REQUIRED'});
@@ -44,6 +45,7 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,{id:data.id,status:data.status,output,error:data.error?'Generation failed':null});
   }catch{return send(res,502,{error:'PROVIDER_UNAVAILABLE'})}
  }
+ if(req.method==='POST'&&path==='/api/voice')return send(res,503,{error:'VOICE_ENGINE_NOT_CONFIGURED',message:'Use the free browser voice preview. Paid voice generation is not enabled.'});
  if(req.method==='POST'&&path==='/api/videos'){
   if(!origin||!origins.includes(origin))return send(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   let payload;try{payload=await readBody(req)}catch(e){return send(res,e.message==='REQUEST_TOO_LARGE'?413:400,{error:e.message})}
@@ -52,6 +54,7 @@ const server=http.createServer(async(req,res)=>{
   let user;try{user=await auth(req)}catch{return send(res,503,{error:'AUTH_UNAVAILABLE'})}
   if(!user)return send(res,401,{error:'AUTH_REQUIRED'});
   const today=new Date().toISOString().slice(0,10),key=today+':'+user.id;
+  for(const k of usage.keys())if(!k.startsWith(today+':'))usage.delete(k);
   const count=usage.get(key)||0;
   if(count>=maxDailyJobs)return send(res,429,{error:'DAILY_LIMIT_REACHED'});
   // Reserve before calling provider; a failed request still counts to prevent repeated paid attempts.
@@ -63,7 +66,9 @@ const server=http.createServer(async(req,res)=>{
    });
    const data=await response.json();
    if(!response.ok)return send(res,502,{error:'PROVIDER_REJECTED',message:'Video provider rejected the request.',provider_status:response.status});
-   if(!data.id)return send(res,502,{error:'INVALID_PROVIDER_RESPONSE'});\n   jobs.set(data.id,user.id);\n   return send(res,202,{id:data.id,status:data.status||'starting',message:'Request accepted; poll GET /api/videos/{id} for status and output.'});
+   if(!data.id)return send(res,502,{error:'INVALID_PROVIDER_RESPONSE'});
+   jobs.set(data.id,user.id);
+   return send(res,202,{id:data.id,status:data.status||'starting',message:'Request accepted; poll GET /api/videos/{id} for status and output.'});
   }catch{return send(res,502,{error:'PROVIDER_UNAVAILABLE'})}
  }
  return send(res,404,{error:'NOT_FOUND'});
