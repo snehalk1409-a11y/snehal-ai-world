@@ -2,7 +2,7 @@ name: Android video generation and native save E2E
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/android-video-e2e.yml','tests/android-video-e2e.*']
+    paths: ['.github/workflows/android-video-e2e.yml','tests/android-video-e2e.*','talking-objects.html','talking-engine.js','talking-studio.js','talking-mesh.js','android/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,14 +20,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/download-artifact@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          name: snehal-ai-world-android-packages
-          path: android-dist
-          run-id: 50263649781
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Verify APK checksum
-        run: cd android-dist && sha256sum -c SHA256SUMS.txt
+          gradle-version: '8.13'
       - name: Prepare emulator and media tools
         run: |
           test -e /dev/kvm
@@ -39,6 +34,13 @@ jobs:
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
+      - name: Build and verify current preview APK
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+          (cd android && gradle --no-daemon :app:assembleDebug)
+          mkdir -p android-dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk android-dist/Snehal-AI-World-preview.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify android-dist/Snehal-AI-World-preview.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
