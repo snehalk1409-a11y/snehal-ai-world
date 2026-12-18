@@ -4,7 +4,7 @@
 const kinds=['bottle','phone','tv','laptop','chair','fridge','apple','banana','car','cup','book','photo'];
 const palettes={bottle:['#7ee4fa','#0988ae'],phone:['#a0b8ff','#344373'],tv:['#b2a5f6','#372c72'],laptop:['#d0e1f8','#637594'],chair:['#ffbe8e','#ae593e'],fridge:['#d0f2ef','#73aaa9'],apple:['#ff8587','#cb243e'],banana:['#fff399','#df9f24'],car:['#ffa66a','#cd493e'],cup:['#d1adff','#7e4caf'],book:['#8fe6bd','#348b65'],photo:['#dbe5f8','#8799bc']};
 const names={bottle:'Bottle',phone:'Phone',tv:'TV',laptop:'Laptop',chair:'Chair',fridge:'Fridge',apple:'Apple',banana:'Banana',car:'Car',cup:'Cup',book:'Book',photo:'Photo'};
-function parse(script){const lines=script.trim().split(/\r?\n/).filter(x=>x.trim());if(!lines.length||lines.length>24)throw Error('Enter 1–24 dialogue lines.');return lines.map(line=>{const m=/^([AB]):\s*(?:\[(talk|laugh|cry|dance|walk|surprise)\]\s*)?(.+)$/i.exec(line.trim());if(!m||m[3].length>180)throw Error('Use A: or B: followed by up to 180 characters per line.');return {who:m[1].toUpperCase(),emotion:(m[2]||'talk').toLowerCase(),text:m[3].trim()}})}
+function parse(script){const lines=script.trim().split(/\r?\n/).filter(x=>x.trim());if(!lines.length||lines.length>24)throw Error('Enter 1–24 dialogue lines.');return lines.map(line=>{const m=/^([ABCD]):\s*(?:\[(talk|laugh|cry|dance|walk|surprise)\]\s*)?(.+)$/i.exec(line.trim());if(!m||m[3].length>180)throw Error('Use A:, B:, C: or D: followed by up to 180 characters per line.');return {who:m[1].toUpperCase(),emotion:(m[2]||'talk').toLowerCase(),text:m[3].trim()}})}
 function timeline(lines,durations=[]){let offset=0;return lines.map((line,i)=>{const duration=durations[i]||Math.max(2.5,Math.min(9,Array.from(line.text).length/12+1));const start=offset;offset+=duration;return {...line,start,duration,end:offset}})}
 function activeAt(scenes,t){return scenes.find(s=>t<s.end)||scenes[scenes.length-1]}
 function draw(ctx,canvas,scene,t,config,level){const W=canvas.width,H=canvas.height,U=Math.min(W,H),w=W/U,h=H/U;ctx.save();ctx.scale(U,U);ctx.clearRect(0,0,w,h);
@@ -17,8 +17,10 @@ const floor=h*.69;ctx.fillStyle=gradient(0,floor,0,h,'#d2b3a1','#a38990');ctx.fi
 rr(w*.07,h*.08,w*.23,h*.29,.03,'#ffffff45');rr(w*.09,h*.10,w*.19,h*.25,.02,'#f6fbff70');line([[w*.185,h*.1],[w*.185,h*.35]],'#fff8',.008);
 ellipse(w*.83,h*.21,.065,.065,'#fff8');ellipse(w*.83,h*.21,.048,.048,'#fff3');
 for(let i=0;i<6;i++){line([[0,floor+i*.09],[w,floor+i*.09]],'#654f6018',.002)}
-const scale=Math.min(w*.30,h*.38);
-function object(kind,photo,who,x,phase){const speaking=scene?.who===who,local=scene?t-scene.start:0,em=speaking?scene.emotion:'talk';const swing=Math.sin(t*5+phase),dance=em==='dance',walk=em==='walk',laugh=em==='laugh';const bounce= Math.sin(t*(dance?9:4)+phase)*(dance?.08:laugh?.045:.018);const px=x+(walk?Math.sin(local*2)*scale*.16:0);const base=floor-.04;
+const castCount=Math.max(2,Math.min(4,Number(config.castCount)||2));const stacked=castCount>2&&w/h<1.25;const scale=castCount===2?Math.min(w*.30,h*.38):stacked?Math.min(w*.24,h*.205):Math.min(w*.17,h*.32);
+if(stacked){rr(w*.06,h*.39,w*.88,h*.018,.008,'#bca9b7');}
+const fontFor=text=>/[\u0900-\u097f]/.test(text)?'"Noto Sans Devanagari", sans-serif':/[\u0c80-\u0cff]/.test(text)?'"Noto Sans Kannada", sans-serif':'Arial, sans-serif';
+function object(kind,photo,who,x,phase,baseY=floor-.04){const speaking=scene?.who===who,local=scene?t-scene.start:0,em=speaking?scene.emotion:'talk';const swing=Math.sin(t*5+phase),dance=em==='dance',walk=em==='walk',laugh=em==='laugh';const bounce= Math.sin(t*(dance?9:4)+phase)*(dance?.08:laugh?.045:.018);const px=x+(walk?Math.sin(local*2)*scale*.16:0);const base=baseY;
 ellipse(px,base+.018,scale*.50,scale*.085,'#352e4430');ctx.save();ctx.translate(px,base+bounce*scale);ctx.scale(scale,scale);ctx.rotate(swing*(dance?.15:.028));
 const [light,dark]=palettes[kind]||palettes.photo;const body=config.style==='flat'?dark:gradient(-.44,-.95,.42,.15,light,dark);const limb='#313244',hands=light;
 for(const side of [-1,1]){const foot=walk?Math.sin(t*9+side)*.12:0;line([[side*.18,-.16],[side*.22,.025+foot],[side*.26,.10+foot]],limb,.075);ellipse(side*.26,.10+foot,.14,.065,'#343042');
@@ -42,10 +44,14 @@ const blink=Math.sin(t*2.3+phase)>.985,eyeH=blink?.014:em==='surprise'?.14:.10;
 for(let side of [-1,1]){const ex=side*faceWidth;ellipse(ex,faceY-.13,.097,eyeH,'#fff');if(!blink){ellipse(ex+side*.009,faceY-.12,.046,.059,'#262940');ellipse(ex-.012,faceY-.145,.014,.017,'#fff')};ellipse(side*faceWidth*1.45,faceY+.018,.059,.032,'#fca1a9bb');if(em==='cry')ellipse(ex,faceY+.085,.026,.06,'#67bdf8');if(em==='surprise')line([[ex-.06,faceY-.31],[ex+.06,faceY-.32]],limb,.025)}
 const mouth=speaking?Math.max(.02,Math.min(1,level==null?Math.abs(Math.sin(t*13)*Math.sin(t*4))*.8:level)):0;
 if(em==='cry'){ctx.beginPath();ctx.arc(0,faceY+.20,.075,Math.PI,2*Math.PI,false);ctx.strokeStyle='#532440';ctx.lineWidth=.025;ctx.stroke()}else if(mouth>.1||laugh||em==='surprise'){ellipse(0,faceY+.11,.10,.034+Math.max(mouth,laugh?.7:0)*.09,'#542444');ellipse(0,faceY+.14,.056,.023,'#fa859c')}else{ctx.beginPath();ctx.arc(0,faceY+.055,.085,Math.PI*.15,Math.PI*.85,false);ctx.strokeStyle='#542444';ctx.lineWidth=.028;ctx.stroke()}
-ctx.restore();ctx.font='700 '+Math.min(.048,w*.045)+'px "Noto Sans Devanagari","Noto Sans Kannada",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#282b42';ctx.fillText(config[who==='A'?'nameA':'nameB']||names[kind],px,base+scale*.24,scale*1.45)
+ctx.restore();const label=config['name'+who]||names[kind];ctx.font='700 '+Math.min(.048,w*.045)+'px '+fontFor(label);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#282b42';ctx.fillText(label,px,base+scale*.36,scale*1.45)
 }
-object(config.kindA,config.photoA,'A',w*.255,0);object(config.kindB,config.photoB,'B',w*.745,1.6);
-if(scene&&config.captions!==false){const y=h*.80,fs=Math.min(.046,h*.033);ctx.font='600 '+fs+'px "Noto Sans Devanagari","Noto Sans Kannada",sans-serif';ctx.textAlign='center';const label=config[scene.who==='A'?'nameA':'nameB']||names[config[scene.who==='A'?'kindA':'kindB']];const words=(label+': '+scene.text).split(/\s+/);let rows=[],row='';for(const word of words){if(ctx.measureText(row+' '+word).width>w*.86&&row){rows.push(row);row=word}else row=(row+' '+word).trim()}if(row)rows.push(row);const boxH=Math.min(h*.19,rows.length*fs*1.3+.075);rr(w*.04,y,w*.92,boxH,.035,'#25243fe8');ctx.fillStyle='#fff';ctx.textBaseline='middle';rows.slice(0,Math.max(1,Math.floor((boxH-.03)/(fs*1.25)))).forEach((r,i)=>ctx.fillText(r,w*.50,y+.045+fs*(i*1.25+.5),w*.85))}
+const cast=['A','B','C','D'].slice(0,castCount);cast.forEach((who,i)=>{const x=stacked?w*(i%2===0?.255:.745):w*(i+.5)/castCount;const base=stacked?h*(i<2?.38:.69):floor-.04;object(config['kind'+who]||'bottle',config['photo'+who],who,x,i*1.6,base)});
+if(scene&&config.captions!==false){const y=h*.80;const label=config['name'+scene.who]||names[config['kind'+scene.who]]||scene.who;const full=label+': '+scene.text,words=full.split(/\s+/);let fs=Math.min(.046,h*.033),rows=[];
+function wrap(){ctx.font='600 '+fs+'px '+fontFor(full);rows=[];let row='';for(const word of words){if(ctx.measureText(row+' '+word).width>w*.86&&row){rows.push(row);row=word}else row=(row+' '+word).trim()}if(row)rows.push(row)}
+wrap();while(rows.length*fs*1.25+.055>h*.19&&fs>.014){fs*=.92;wrap()}
+const boxH=Math.min(h*.19,rows.length*fs*1.25+.055);rr(w*.04,y,w*.92,boxH,.035,'#25243fe8');ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';rows.slice(0,Math.max(1,Math.floor((boxH-.03)/(fs*1.25)))).forEach((r,i)=>ctx.fillText(r,w*.50,y+.0275+fs*(i*1.25+.5),w*.85))}
+
 ctx.restore();
 }
 return {kinds,names,parse,timeline,activeAt,draw};

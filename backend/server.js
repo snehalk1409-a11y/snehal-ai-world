@@ -29,8 +29,8 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('access-control-allow-headers','Content-Type, Authorization');
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  const path=new URL(req.url,'http://localhost').pathname;
- if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.0',timestamp:new Date().toISOString()});
- if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,browser_storyboard:true,voice_generation:false,message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
+ if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.1',timestamp:new Date().toISOString()});
+ if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,browser_storyboard:true,voice_generation:false,talking_objects:{renderer:'local-procedural',max_characters:4,synthetic_speech:'on-device-espeak-ng',export:'MP4/WebM according to browser',neural_video:false},message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
  if(req.method==='GET'&&/^\/api\/videos\/[a-zA-Z0-9_-]+$/.test(path)){
   if(!origin||!origins.includes(origin))return send(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   let user;try{user=await auth(req)}catch{return send(res,503,{error:'AUTH_UNAVAILABLE'})}
