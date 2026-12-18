@@ -5,6 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Account | Snehal AI World</title>
+  <link rel="manifest" href="saw-manifest.webmanifest">
+  <meta name="theme-color" content="#101022">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
   <script src="./studio-cloud.js?v=1"></script>
   <style>
@@ -33,7 +35,7 @@
 <body>
 <header>
   <strong>Snehal AI World</strong>
-  <nav><a href="index.html">Home</a> · <a href="talking-objects.html">Talking Objects</a> · <a href="templates.html">Templates</a></nav>
+  <nav><a href="index.html">Home</a> · <a href="talking-objects.html">Talking Objects</a> · <a href="templates.html">Templates</a> · <a href="admin.html">Founder Console</a></nav>
 </header>
 
 <main>
@@ -54,7 +56,7 @@
     <div class="card">
       <h2>Welcome!</h2>
       <p id="userEmail"></p><p id="accessStatus" role="status">Checking account access…</p><p><a href="talking-objects.html">Open free Talking Objects Studio</a></p><small>Local animation is free. Premium AI video and paid subscriptions are not enabled.</small>
-      <button id="logoutButton" class="secondary">Logout</button>
+      <button id="logoutButton" class="secondary">Logout</button> <a href="admin.html" id="adminLink" hidden>Open Founder Console</a>
     </div>
 
     <div class="card">
@@ -66,6 +68,11 @@
       <h2>Monthly subscription plans</h2>
       <div id="planList" class="plans"><div class="plan">Starter<strong>₹100</strong><small>per month</small></div><div class="plan">Creator<strong>₹299</strong><small>per month</small></div><div class="plan">Pro<strong>₹499</strong><small>per month</small></div></div>
       <p><small>Planned pricing. Paid checkout and credit allowances are not yet active. No amount will be collected. Verified Founder Access has no subscription fee.</small></p>
+    </div>
+    <div class="card">
+      <h2>Customer support</h2>
+      <form id="ticketForm"><label for="ticketSubject">Subject</label><input id="ticketSubject" required minlength="3" maxlength="100"><label for="ticketMessage">Describe your issue</label><textarea id="ticketMessage" required minlength="3" maxlength="2000" rows="4"></textarea><button id="ticketSend" type="submit">Submit support ticket</button></form>
+      <p id="ticketStatus" role="status"></p><div id="tickets"></div>
     </div>
     <div class="card">
       <h2>Talking Objects cloud projects &amp; export history</h2>
@@ -179,6 +186,8 @@ async function refreshAccount() {
   if (!currentUser) {
     $("projectList").replaceChildren();
     $("cloudRecords").replaceChildren();
+    $("tickets").replaceChildren();
+    $("adminLink").hidden=true;
     $("displayName").value="";
     return;
   }
@@ -186,9 +195,35 @@ async function refreshAccount() {
   $("userEmail").textContent = currentUser.email || "";
   const verifiedUser=currentUser;
   refreshEntitlement(verifiedUser);
+  checkConsoleRole(verifiedUser);
+  loadPublicPrices();
+  loadTickets(verifiedUser);
   await Promise.all([loadProjects(),loadProfile(verifiedUser),loadCloudRecords(verifiedUser)]);
 }
 
+async function checkConsoleRole(user){
+  const {data,error}=await db.rpc("saw_admin_access");
+  if(currentUser?.id===user.id)$("adminLink").hidden=!!error||!["founder","support"].includes(data?.role);
+}
+async function loadPublicPrices(){
+  const {data,error}=await db.rpc("saw_public_config");
+  if(error||!data)return;
+  const prices=[data.starter_inr,data.creator_inr,data.pro_inr];
+  $("planList").querySelectorAll(".plan strong").forEach((node,i)=>{node.textContent="₹"+prices[i]});
+}
+async function loadTickets(user){
+ const list=$("tickets");list.textContent="Loading support history…";
+ try{const {data,error}=await db.rpc("saw_customer_support",{p_action:"list",p_payload:{}});if(error)throw error;if(currentUser?.id!==user.id)return;list.replaceChildren();
+ if(!data.length){list.textContent="No support tickets yet.";return}
+ for(const t of data){const box=document.createElement("div");box.className="project";const h=document.createElement("strong");h.textContent=t.subject;const p=document.createElement("p");p.textContent=t.status+" · "+new Date(t.updated_at).toLocaleString();const message=document.createElement("p");message.textContent=t.message;const reply=document.createElement("p");reply.textContent=t.reply?"Support: "+t.reply:"Awaiting support response.";box.append(h,p,message,reply);list.append(box)}
+ }catch(e){if(currentUser?.id===user.id)list.textContent=e.message}
+}
+$("ticketForm").onsubmit=async e=>{
+ e.preventDefault();const user=currentUser;if(!user)return;setBusy("ticketSend",true);$("ticketStatus").textContent="Submitting…";
+ try{const {error}=await db.rpc("saw_customer_support",{p_action:"create",p_payload:{subject:$("ticketSubject").value.trim(),message:$("ticketMessage").value.trim()}});if(error)throw error;
+ if(currentUser?.id===user.id){$("ticketStatus").textContent="Support ticket created.";e.target.reset();await loadTickets(user)}
+ }catch(e){if(currentUser?.id===user.id)$("ticketStatus").textContent=e.message}finally{setBusy("ticketSend",false)}
+};
 async function loadProfile(user){
   $("profileStatus").textContent="Loading profile…";
   const {data,error}=await db.from("profiles").select("display_name").eq("id",user.id).maybeSingle();
@@ -341,5 +376,6 @@ db.auth.onAuthStateChange(() => {
 
 refreshAccount();
 </script>
+<script src="saw-pwa.js" defer></script>
 </body>
 </html>

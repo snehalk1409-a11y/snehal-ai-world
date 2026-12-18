@@ -1,0 +1,15 @@
+{
+  "id":"./talking-objects.html",
+  "name":"Snehal AI World",
+  "short_name":"Snehal AI",
+  "description":"Create talking-object videos on your device.",
+  "start_url":"./talking-objects.html",
+  "scope":"./",
+  "display":"standalone",
+  "background_color":"#0b1020",
+  "theme_color":"#0b1020",
+  "icons":[
+    {"src":"saw-icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"saw-icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}
+  ]
+}

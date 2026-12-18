@@ -12,7 +12,14 @@ const maxDailyJobs=Math.max(0,Math.min(20,Math.floor(Number(process.env.MAX_DAIL
 const jobs=new Map();
 const usage=new Map(); // Additional provider-side spending cap is REQUIRED before enabling paid jobs.
 function send(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));}
-function providerReady(){return Boolean(process.env.ENABLE_PAID_VIDEO==='true'&&replicateToken&&replicateModel&&maxDailyJobs>0&&supabaseUrl&&supabasePublicKey);}
+function providerReady(){return Boolean(paidRequestsAllowed()&&process.env.ENABLE_PAID_VIDEO==='true'&&replicateToken&&replicateModel&&maxDailyJobs>0&&supabaseUrl&&supabasePublicKey);}
+async function publicConfig(){
+ if(!supabaseUrl||!supabasePublicKey)return null;
+ try{const response=await fetch(supabaseUrl+'/rest/v1/rpc/saw_public_config',{method:'POST',headers:{apikey:supabasePublicKey,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(5000)});if(!response.ok)return null;const d=await response.json();return d&&Number.isInteger(d.starter_inr)&&Number.isInteger(d.creator_inr)&&Number.isInteger(d.pro_inr)?d:null}catch{return null}
+}
+// Fail closed. Existing provider settings alone cannot enable paid jobs.
+// A persisted spending ledger / provider budget integration is not yet configured.
+function paidRequestsAllowed(){return false;}
 async function auth(req){
  const token=(req.headers.authorization||'').match(/^Bearer (.+)$/i)?.[1];
  if(!token||!supabaseUrl||!supabasePublicKey)return null;
@@ -31,9 +38,13 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('access-control-allow-headers','Content-Type, Authorization');
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  const path=new URL(req.url,'http://localhost').pathname;
- if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.3',timestamp:new Date().toISOString()});
- if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',talking_cloud_drafts:true,export_history:'metadata-only',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,account_access:true,auth_configured:Boolean(supabaseUrl&&supabasePublicKey),browser_storyboard:true,voice_generation:false,talking_objects:{renderer:'local-procedural',max_characters:4,synthetic_speech:'on-device-espeak-ng',export:'MP4/WebM according to browser',neural_video:false},message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
- if(req.method==='GET'&&path==='/api/plans')return send(res,200,{currency:'INR',interval:'month',plans,checkoutEnabled:false,creditsConfigured:false,founderSubscriptionFeeINR:0});
+ if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.4',timestamp:new Date().toISOString()});
+ if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',talking_cloud_drafts:true,export_history:'metadata-only',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,account_access:true,founder_console:true,auth_configured:Boolean(supabaseUrl&&supabasePublicKey),browser_storyboard:true,voice_generation:false,talking_objects:{renderer:'local-procedural',max_characters:4,synthetic_speech:'on-device-espeak-ng',export:'MP4/WebM according to browser',neural_video:false},message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
+ if(req.method==='GET'&&path==='/api/plans'){
+  const config=await publicConfig();
+  const catalog=config?plans.map(p=>({...p,priceINR:config[p.id+'_inr']})):plans;
+  return send(res,200,{currency:'INR',interval:'month',plans:catalog,source:config?'founder_config':'default_preview',checkoutEnabled:false,creditsConfigured:false,founderSubscriptionFeeINR:0,premiumPaused:true});
+ }
  if(req.method==='GET'&&path==='/api/access'){
   if(!origin||!origins.includes(origin))return send(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   if(!supabaseUrl||!supabasePublicKey)return send(res,503,{error:'AUTH_NOT_CONFIGURED'});
