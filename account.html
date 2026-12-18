@@ -7,6 +7,9 @@
   <title>Account | Snehal AI World</title>
   <link rel="manifest" href="saw-manifest.webmanifest">
   <meta name="theme-color" content="#101022">
+  <script>window.sawRecoveryIntent=new URLSearchParams(location.hash.slice(1)).get("type")==="recovery";</script>
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
   <script src="./studio-cloud.js?v=1"></script>
   <style>
@@ -49,9 +52,19 @@
       <input id="password" type="password" placeholder="Password (minimum 6 characters)" minlength="6" autocomplete="current-password" required>
       <button id="authButton" type="submit">Login</button>
       <button id="toggleButton" class="secondary" type="button">Create account</button>
+      <button id="forgotButton" class="secondary" type="button">Forgot password?</button>
     </form>
   </section>
 
+  <section id="resetRequestBox" class="card hidden">
+    <h2>Reset your password</h2><p>Enter your registered email. If your account can receive a reset link, check its inbox and spam folder.</p>
+    <form id="resetRequestForm"><label for="resetEmail">Registered email</label><input id="resetEmail" type="email" autocomplete="email" required><button id="resetSend" type="submit">Send reset link</button><button id="resetBack" class="secondary" type="button">Back to login</button></form>
+    <p id="resetRequestStatus" role="status"></p>
+  </section>
+  <section id="recoverBox" class="card hidden">
+    <h2>Choose a new password</h2><p>Use at least 12 characters and a unique password. After updating it, sign in again.</p>
+    <form id="recoverForm"><label for="newPassword">New password</label><input id="newPassword" type="password" minlength="12" autocomplete="new-password" required><label for="confirmPassword">Confirm new password</label><input id="confirmPassword" type="password" minlength="12" autocomplete="new-password" required><button id="recoverSave" type="submit">Update password</button></form><p id="recoverStatus" role="status"></p>
+  </section>
   <section id="dashboard" class="hidden">
     <div class="card">
       <h2>Welcome!</h2>
@@ -68,6 +81,14 @@
       <h2>Monthly subscription plans</h2>
       <div id="planList" class="plans"><div class="plan">Starter<strong>₹100</strong><small>per month</small></div><div class="plan">Creator<strong>₹299</strong><small>per month</small></div><div class="plan">Pro<strong>₹499</strong><small>per month</small></div></div>
       <p><small>Planned pricing. Paid checkout and credit allowances are not yet active. No amount will be collected. Verified Founder Access has no subscription fee.</small></p>
+    </div>
+    <div class="card">
+      <h2>Invite friends</h2><p>Share your private referral link. Verified registrations are counted here; no cash or credit reward is active.</p>
+      <label for="referralLink">Your referral link</label><input id="referralLink" readonly><button id="copyReferral" type="button" disabled>Copy link</button>
+      <p id="referralCount" role="status"></p><form id="referralForm" hidden><label for="referralCode">Friend's referral code (optional)</label><input id="referralCode" maxlength="12" pattern="[A-Fa-f0-9]{12}" required><button id="applyReferral" type="submit">Apply referral</button></form><p id="referralStatus" role="status"></p>
+    </div>
+    <div class="card">
+      <h2>Notifications</h2><p id="notificationCount" role="status"></p><button id="refreshNotices" class="secondary" type="button">Refresh</button><button id="markNotices" class="secondary" type="button" disabled>Mark all read</button><div id="notices"></div>
     </div>
     <div class="card">
       <h2>Customer support</h2>
@@ -107,6 +128,35 @@ const db = window.StudioCloud?.client || window.supabase.createClient(SUPABASE_U
 const $ = id => document.getElementById(id);
 let signupMode = false;
 let currentUser = null;
+let recoveryMode=window.sawRecoveryIntent===true, resetRequestMode=false;
+function showRecovery(){
+  recoveryMode=true;resetRequestMode=false;
+  $("authBox").classList.add("hidden");$("dashboard").classList.add("hidden");$("resetRequestBox").classList.add("hidden");$("recoverBox").classList.remove("hidden");
+}
+function showResetRequest(){
+  resetRequestMode=true;$("resetEmail").value=$("email").value.trim();$("resetRequestStatus").textContent="";
+  $("authBox").classList.add("hidden");$("dashboard").classList.add("hidden");$("resetRequestBox").classList.remove("hidden");
+}
+$("forgotButton").onclick=showResetRequest;
+$("resetBack").onclick=()=>{resetRequestMode=false;$("resetRequestBox").classList.add("hidden");$("authBox").classList.remove("hidden");message("")};
+$("resetRequestForm").onsubmit=async e=>{
+ e.preventDefault();setBusy("resetSend",true);$("resetRequestStatus").textContent="Requesting password reset…";
+ try{const email=$("resetEmail").value.trim();const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:new URL("account.html",location.href).href});if(error)throw error;
+ $("resetRequestStatus").textContent="If this registered account is eligible, a reset link will be sent. Check your inbox and spam folder.";
+ }catch(e){$("resetRequestStatus").textContent="Could not request a reset link. Wait a moment and try again."}finally{setBusy("resetSend",false)}
+};
+$("recoverForm").onsubmit=async e=>{
+ e.preventDefault();const password=$("newPassword").value,confirm=$("confirmPassword").value;
+ if(password.length<12||password!==confirm){$("recoverStatus").textContent="Passwords must match and contain at least 12 characters.";return}
+ setBusy("recoverSave",true);$("recoverStatus").textContent="Updating password…";
+ try{const {data,error:userError}=await db.auth.getUser();if(userError||!data.user)throw Error("Your recovery link expired. Request another reset email.");
+ const {error}=await db.auth.updateUser({password});if(error)throw error;
+ $("newPassword").value="";$("confirmPassword").value="";
+ const logout=await db.auth.signOut({scope:"global"});recoveryMode=false;$("recoverBox").classList.add("hidden");
+ if(logout.error){message("Password updated. Sign out manually before using your new password.");await refreshAccount();return}
+ history.replaceState(null,"",location.pathname);message("Password updated. Sign in with your new password.");await refreshAccount();
+ }catch(e){$("recoverStatus").textContent=e.message}finally{setBusy("recoverSave",false)}
+};
 
 function message(text) {
   $("message").textContent = text;
@@ -179,6 +229,13 @@ async function refreshAccount() {
   const {data, error} = await db.auth.getUser();
 
   currentUser = error ? null : data.user;
+  if(recoveryMode){
+    if(currentUser)showRecovery();
+    else {$("recoverStatus").textContent="Recovery link is invalid or expired. Request a new reset link.";$("recoverBox").classList.add("hidden");recoveryMode=false;showResetRequest();}
+    return;
+  }
+  if(resetRequestMode&&!currentUser)return;
+  $("resetRequestBox").classList.add("hidden");$("recoverBox").classList.add("hidden");
 
   $("authBox").classList.toggle("hidden", !!currentUser);
   $("dashboard").classList.toggle("hidden", !currentUser);
@@ -187,6 +244,7 @@ async function refreshAccount() {
     $("projectList").replaceChildren();
     $("cloudRecords").replaceChildren();
     $("tickets").replaceChildren();
+    $("notices").replaceChildren();$("notificationCount").textContent="";$("referralCount").textContent="";$("referralLink").value="";$("copyReferral").disabled=true;$("referralForm").hidden=true;$("referralStatus").textContent="";$("markNotices").disabled=true;
     $("adminLink").hidden=true;
     $("displayName").value="";
     return;
@@ -198,9 +256,37 @@ async function refreshAccount() {
   checkConsoleRole(verifiedUser);
   loadPublicPrices();
   loadTickets(verifiedUser);
+  loadEngagement(verifiedUser);
   await Promise.all([loadProjects(),loadProfile(verifiedUser),loadCloudRecords(verifiedUser)]);
 }
 
+const incomingReferral=new URLSearchParams(location.search).get("ref");
+try { if(/^[A-F0-9]{12}$/i.test(incomingReferral||"")) sessionStorage.setItem("saw_ref",incomingReferral.toUpperCase()); } catch {}
+async function engagement(action,payload={}) {
+ const {data,error}=await db.rpc("saw_engagement",{p_action:action,p_payload:payload});if(error)throw error;return data;
+}
+async function loadReferrals(user){
+ try{
+  const data=await engagement("referral");if(currentUser?.id!==user.id)return;
+  const url=new URL("account.html",location.href);url.searchParams.set("ref",data.code);$("referralLink").value=url.href;$("copyReferral").disabled=false;
+  $("referralCount").textContent=data.verified_referrals+" verified referral(s).";$("referralForm").hidden=!data.eligible||data.already_applied;
+  if(data.eligible&&!data.already_applied){let pending="";try{pending=sessionStorage.getItem("saw_ref")||""}catch{}if(! $("referralCode").value&&/^[A-F0-9]{12}$/.test(pending))$("referralCode").value=pending;}
+ }catch(e){if(currentUser?.id===user.id)$("referralCount").textContent="Referral unavailable: "+e.message}
+}
+async function loadNotices(user){
+ try{
+  const data=await engagement("notifications");if(currentUser?.id!==user.id)return;
+  $("notificationCount").textContent=data.unread+" unread";$("markNotices").disabled=!data.unread;
+  const list=$("notices");list.replaceChildren();
+  if(!data.items.length)list.textContent="No notifications yet.";
+  for(const n of data.items){const box=document.createElement("div");box.className="project";const title=document.createElement("strong");title.textContent=n.title;const detail=document.createElement("p");detail.textContent=(n.read_at?"Read":"New")+" · "+new Date(n.created_at).toLocaleString();box.append(title,detail);if(n.ticket_id){const link=document.createElement("a");link.href="#ticketForm";link.textContent="View support history";box.append(link)}list.append(box)}
+ }catch(e){if(currentUser?.id===user.id)$("notificationCount").textContent="Notifications unavailable: "+e.message}
+}
+function loadEngagement(user){return Promise.all([loadReferrals(user),loadNotices(user)])}
+$("copyReferral").onclick=async()=>{try{await navigator.clipboard.writeText($("referralLink").value);$("referralStatus").textContent="Referral link copied."}catch{$("referralLink").select();$("referralStatus").textContent="Select and copy your referral link."}};
+$("referralForm").onsubmit=async e=>{e.preventDefault();const user=currentUser;if(!user)return;setBusy("applyReferral",true);try{await engagement("apply_referral",{code:$("referralCode").value.trim().toUpperCase()});if(currentUser?.id===user.id){try{sessionStorage.removeItem("saw_ref")}catch{}$("referralStatus").textContent="Referral recorded.";await loadReferrals(user)}}catch(e){if(currentUser?.id===user.id)$("referralStatus").textContent=e.message}finally{setBusy("applyReferral",false)}};
+$("refreshNotices").onclick=()=>{if(currentUser)loadNotices(currentUser)};
+$("markNotices").onclick=async()=>{const user=currentUser;if(!user)return;setBusy("markNotices",true);try{await engagement("mark_all_read");await loadNotices(user)}catch(e){if(currentUser?.id===user.id)$("notificationCount").textContent=e.message}finally{setBusy("markNotices",false);if($("notificationCount").textContent==="0 unread")$("markNotices").disabled=true}};
 async function checkConsoleRole(user){
   const {data,error}=await db.rpc("saw_admin_access");
   if(currentUser?.id===user.id)$("adminLink").hidden=!!error||!["founder","support"].includes(data?.role);
@@ -368,10 +454,9 @@ async function loadProjects() {
   }
 }
 
-db.auth.onAuthStateChange(() => {
-  setTimeout(() => {
-    refreshAccount();
-  }, 0);
+db.auth.onAuthStateChange((event) => {
+  if(event==="PASSWORD_RECOVERY"){recoveryMode=true;window.sawRecoveryIntent=true;showRecovery()}
+  setTimeout(() => {refreshAccount()},0);
 });
 
 refreshAccount();
