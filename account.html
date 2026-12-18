@@ -38,7 +38,7 @@
 <body>
 <header>
   <strong>Snehal AI World</strong>
-  <nav><a href="index.html">Home</a> · <a href="talking-objects.html">Talking Objects</a> · <a href="templates.html">Templates</a> · <a href="admin.html">Founder Console</a></nav>
+  <nav><a href="index.html">Home</a> · <a href="talking-objects.html">Talking Objects</a> · <a href="templates.html">Templates</a> · <a href="admin.html">Founder Console</a> · <a href="privacy.html">Privacy &amp; account data</a></nav>
 </header>
 
 <main>
@@ -91,7 +91,7 @@
       <h2>Notifications</h2><p id="notificationCount" role="status"></p><button id="refreshNotices" class="secondary" type="button">Refresh</button><button id="markNotices" class="secondary" type="button" disabled>Mark all read</button><div id="notices"></div>
     </div>
     <div class="card">
-      <h2>Customer support</h2>
+      <h2>Customer support</h2><p><a href="privacy.html">Privacy and account deletion information</a></p>
       <form id="ticketForm"><label for="ticketSubject">Subject</label><input id="ticketSubject" required minlength="3" maxlength="100"><label for="ticketMessage">Describe your issue</label><textarea id="ticketMessage" required minlength="3" maxlength="2000" rows="4"></textarea><button id="ticketSend" type="submit">Submit support ticket</button></form>
       <p id="ticketStatus" role="status"></p><div id="tickets"></div>
     </div>
@@ -251,6 +251,12 @@ async function refreshAccount() {
   }
 
   $("userEmail").textContent = currentUser.email || "";
+  if(new URLSearchParams(location.search).get("request")==="account-deletion" && !$("ticketSubject").value && !$("ticketMessage").value){
+    $("ticketSubject").value="Account deletion request";
+    $("ticketMessage").value="I request deletion of my Snehal AI World account and associated cloud project data. Please confirm receipt and let me know if additional verification is needed.";
+    history.replaceState(null,"",location.pathname+"#ticketForm");
+    $("ticketForm").scrollIntoView({block:"start"});
+  }
   const verifiedUser=currentUser;
   refreshEntitlement(verifiedUser);
   checkConsoleRole(verifiedUser);
