@@ -46,7 +46,7 @@ public class MainActivity extends ComponentActivity {
         else root.setFitsSystemWindows(true);
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(10),dp(8),dp(10),dp(8));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.saw_icon);bar.addView(logo,new LinearLayout.LayoutParams(dp(34),dp(34)));
-        TextView brand=new TextView(this);brand.setText("Snehal AI World");brand.setTextColor(Color.WHITE);brand.setTextSize(16);brand.setTypeface(null,1);brand.setPadding(dp(8),0,0,0);bar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        TextView brand=new TextView(this);brand.setText("Snehal AI World");brand.setTextColor(Color.WHITE);brand.setTextSize(16);brand.setTypeface(null,android.graphics.Typeface.BOLD);brand.setPadding(dp(8),0,0,0);bar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         Button menu=new Button(this);menu.setText("Menu");menu.setContentDescription("Open navigation menu");menu.setOnClickListener(v-> {
             PopupMenu popup=new PopupMenu(this,menu);
             String[] labels={"Home","Talking Objects Studio","My Account","Founder Console","Open in browser","Refresh page"};
@@ -129,7 +129,7 @@ public class MainActivity extends ComponentActivity {
             }
             response.put("ok",true);
         }catch(Exception e){discard();try{response.put("ok",false);response.put("error","Unable to save video. Check available storage and try again.");}catch(Exception ignored){}}
-        String result=response.toString();runOnUiThread(()->{try{reply.postMessage(result);}catch(Exception ignored){}});
+        String result=response.toString();runOnUiThread(()->{try{if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))reply.postMessage(result);}catch(Exception ignored){}});
     }
     private void discard(){
         try{if(stream!=null)stream.close();}catch(Exception ignored){}stream=null;
