@@ -1,6 +1,7 @@
 // Snehal AI World API. Secrets belong in Render environment settings only.
 const http=require('node:http');
 const {entitlement}=require('./entitlements');
+const plans=Object.freeze([{id:'starter',name:'Starter',priceINR:100},{id:'creator',name:'Creator',priceINR:299},{id:'pro',name:'Pro',priceINR:499}]);
 const PORT=Number(process.env.PORT||3000);
 const origins=(process.env.ALLOWED_ORIGINS||'https://snehalk1409-a11y.github.io').split(',').map(s=>s.trim()).filter(Boolean);
 const supabaseUrl=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
@@ -30,8 +31,9 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('access-control-allow-headers','Content-Type, Authorization');
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  const path=new URL(req.url,'http://localhost').pathname;
- if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.2',timestamp:new Date().toISOString()});
- if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,account_access:true,auth_configured:Boolean(supabaseUrl&&supabasePublicKey),browser_storyboard:true,voice_generation:false,talking_objects:{renderer:'local-procedural',max_characters:4,synthetic_speech:'on-device-espeak-ng',export:'MP4/WebM according to browser',neural_video:false},message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
+ if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.3',timestamp:new Date().toISOString()});
+ if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',talking_cloud_drafts:true,export_history:'metadata-only',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,account_access:true,auth_configured:Boolean(supabaseUrl&&supabasePublicKey),browser_storyboard:true,voice_generation:false,talking_objects:{renderer:'local-procedural',max_characters:4,synthetic_speech:'on-device-espeak-ng',export:'MP4/WebM according to browser',neural_video:false},message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
+ if(req.method==='GET'&&path==='/api/plans')return send(res,200,{currency:'INR',interval:'month',plans,checkoutEnabled:false,creditsConfigured:false,founderSubscriptionFeeINR:0});
  if(req.method==='GET'&&path==='/api/access'){
   if(!origin||!origins.includes(origin))return send(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   if(!supabaseUrl||!supabasePublicKey)return send(res,503,{error:'AUTH_NOT_CONFIGURED'});

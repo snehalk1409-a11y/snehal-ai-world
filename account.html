@@ -6,10 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Account | Snehal AI World</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
+  <script src="./studio-cloud.js?v=1"></script>
   <style>
     *{box-sizing:border-box}
     body{margin:0;font-family:Arial,sans-serif;background:#101022;color:white}
-    header{padding:18px;background:#19192e;display:flex;justify-content:space-between;align-items:center;gap:12px}
+    header{padding:18px;background:#19192e;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
     a{color:#d9b6ff;text-decoration:none}
     main{max-width:650px;margin:35px auto;padding:18px}
     .card{background:#1e1e38;padding:25px;border-radius:18px;margin-bottom:20px}
@@ -22,6 +23,10 @@
     .hidden{display:none}
     .project{border:1px solid #494963;border-radius:10px;padding:15px;margin-top:12px}
     small{color:#bbb}
+    .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+    .plan{border:1px solid #494963;padding:14px;border-radius:12px}
+    .plan strong{display:block;font-size:22px;margin:8px 0}
+    .plan p{font-size:13px}
     #message{min-height:24px;color:#d9b6ff;overflow-wrap:anywhere}
   </style>
 </head>
@@ -53,6 +58,22 @@
     </div>
 
     <div class="card">
+      <h2>Profile</h2><form id="profileForm">
+      <label for="displayName">Display name</label><input id="displayName" maxlength="80" autocomplete="name" required>
+      <button id="profileSave" type="submit">Save profile</button></form><p id="profileStatus" role="status"></p>
+    </div>
+    <div class="card">
+      <h2>Monthly subscription plans</h2>
+      <div id="planList" class="plans"><div class="plan">Starter<strong>₹100</strong><small>per month</small></div><div class="plan">Creator<strong>₹299</strong><small>per month</small></div><div class="plan">Pro<strong>₹499</strong><small>per month</small></div></div>
+      <p><small>Planned pricing. Paid checkout and credit allowances are not yet active. No amount will be collected. Verified Founder Access has no subscription fee.</small></p>
+    </div>
+    <div class="card">
+      <h2>Talking Objects cloud projects &amp; export history</h2>
+      <p><small>Private scripts and settings; recordings and videos remain on your device.</small></p>
+      <a href="talking-objects.html">Open studio to create and manage records</a>
+      <div id="cloudRecords"></div>
+    </div>
+    <div class="card">
       <h2>Create Video Project</h2>
       <form id="projectForm">
         <input id="projectTitle" placeholder="Project title" maxlength="120" required>
@@ -74,10 +95,7 @@
 const SUPABASE_URL = "https://zsjervzgwvmdeyacgwuq.supabase.co";
 const SUPABASE_KEY = "sb_publishable_JEYP2wzGy0O66q0nxcIa6Q_jl0EMCXs";
 
-const db = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
+const db = window.StudioCloud?.client || window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 const $ = id => document.getElementById(id);
 let signupMode = false;
@@ -160,15 +178,46 @@ async function refreshAccount() {
 
   if (!currentUser) {
     $("projectList").replaceChildren();
+    $("cloudRecords").replaceChildren();
+    $("displayName").value="";
     return;
   }
 
   $("userEmail").textContent = currentUser.email || "";
   const verifiedUser=currentUser;
   refreshEntitlement(verifiedUser);
-  await loadProjects();
+  await Promise.all([loadProjects(),loadProfile(verifiedUser),loadCloudRecords(verifiedUser)]);
 }
 
+async function loadProfile(user){
+  $("profileStatus").textContent="Loading profile…";
+  const {data,error}=await db.from("profiles").select("display_name").eq("id",user.id).maybeSingle();
+  if(currentUser?.id!==user.id)return;
+  $("profileStatus").textContent=error?error.message:"";
+  if(!error)$("displayName").value=data?.display_name||"";
+}
+$("profileForm").onsubmit=async event=>{
+  event.preventDefault();const user=currentUser;if(!user)return;
+  const display_name=$("displayName").value.trim();
+  if(!display_name)return;
+  setBusy("profileSave",true);
+  try{const {error}=await db.from("profiles").upsert({id:user.id,display_name},{onConflict:"id"});if(error)throw error;
+    if(currentUser?.id===user.id)$("profileStatus").textContent="Profile saved.";
+  }catch(e){if(currentUser?.id===user.id)$("profileStatus").textContent=e.message}
+  finally{setBusy("profileSave",false)}
+};
+async function loadCloudRecords(user){
+  const list=$("cloudRecords");list.textContent="Loading cloud history…";
+  try{const records=await window.StudioCloud.list();if(currentUser?.id!==user.id)return;
+    list.replaceChildren();if(!records.length){list.textContent="No cloud drafts or saved exports yet.";return}
+    for(const record of records){const item=document.createElement("div");item.className="project";
+      const h=document.createElement("strong");h.textContent=record.title;
+      const details=document.createElement("p");const e=record.export_details;
+      details.textContent=(record.kind==="export"?"Export history":"Cloud draft")+" · "+new Date(record.created_at).toLocaleString()+(e?" · "+String(e.format).toUpperCase()+" · "+e.width+"×"+e.height+" · "+e.seconds+"s":"");
+      item.append(h,details);list.append(item);
+    }
+  }catch(e){if(currentUser?.id===user.id)list.textContent=e.message}
+}
 async function refreshEntitlement(verifiedUser) {
   const box=$("accessStatus");
   box.textContent="Checking your 24-hour trial and founder access…";
