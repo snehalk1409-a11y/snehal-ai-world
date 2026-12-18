@@ -33,7 +33,11 @@ jobs:
         run: node test-saw-android-bridge.cjs
       - name: Test, lint and build
         working-directory: android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:bundleRelease
+        run: |
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:bundleRelease || {
+            find app/build -name 'lint-results-debug.txt' -exec cat {} \; || true
+            exit 1
+          }
       - name: Prepare and verify packages
         run: |
           mkdir -p android-dist

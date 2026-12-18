@@ -11,6 +11,8 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 import androidx.webkit.WebViewCompat;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import androidx.webkit.WebViewFeature;
 import org.json.JSONObject;
 import java.io.OutputStream;
@@ -19,7 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import android.util.Base64;
 
-public class MainActivity extends Activity {
+public class MainActivity extends ComponentActivity {
     private WebView web;
     private ProgressBar progress;
     private TextView error;
@@ -88,6 +90,9 @@ public class MainActivity extends Activity {
             if(url.startsWith("blob:")&&Policy.studio(web.getUrl())){Toast.makeText(this,"Use Save video to device in the studio.",Toast.LENGTH_LONG).show();}
             else if(url.startsWith("https://"))external(Uri.parse(url));
         });
+        getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){
+            @Override public void handleOnBackPressed(){if(web.canGoBack())web.goBack();else {setEnabled(false);getOnBackPressedDispatcher().onBackPressed();}}
+        });
         if(state==null||web.restoreState(state)==null)navigate("");
     }
     private void handleExport(String data,androidx.webkit.JavaScriptReplyProxy reply){
@@ -135,6 +140,5 @@ public class MainActivity extends Activity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==PICK&&chooser!=null){chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));chooser=null;}}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);}
-    @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){writer.execute(this::discard);writer.shutdown();if(chooser!=null){chooser.onReceiveValue(null);chooser=null;}web.destroy();super.onDestroy();}
 }
