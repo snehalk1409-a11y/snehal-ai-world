@@ -23,9 +23,14 @@ jobs:
         with:
           gradle-version: '8.13'
       - name: Set up Android command-line tools
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Install Android SDK platform
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Test Android video-saving web bridge
+        run: node test-saw-android-bridge.cjs
       - name: Test, lint and build
         working-directory: android
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:bundleRelease
