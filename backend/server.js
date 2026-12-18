@@ -1,9 +1,10 @@
 // Snehal AI World API. Secrets belong in Render environment settings only.
 const http=require('node:http');
+const {entitlement}=require('./entitlements');
 const PORT=Number(process.env.PORT||3000);
 const origins=(process.env.ALLOWED_ORIGINS||'https://snehalk1409-a11y.github.io').split(',').map(s=>s.trim()).filter(Boolean);
 const supabaseUrl=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
-const supabasePublicKey=process.env.SUPABASE_ANON_KEY||'';
+const supabasePublicKey=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY||'';
 const replicateToken=process.env.REPLICATE_API_TOKEN||'';
 const replicateModel=process.env.REPLICATE_MODEL||'';
 const maxDailyJobs=Math.max(0,Math.min(20,Math.floor(Number(process.env.MAX_DAILY_VIDEO_JOBS||0)||0)));
@@ -29,8 +30,15 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('access-control-allow-headers','Content-Type, Authorization');
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  const path=new URL(req.url,'http://localhost').pathname;
- if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.1',timestamp:new Date().toISOString()});
- if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,browser_storyboard:true,voice_generation:false,talking_objects:{renderer:'local-procedural',max_characters:4,synthetic_speech:'on-device-espeak-ng',export:'MP4/WebM according to browser',neural_video:false},message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
+ if(req.method==='GET'&&(path==='/api/health'||path==='/'))return send(res,200,{status:'ok',app:'Snehal AI World',service:'api',version:'0.4.2',timestamp:new Date().toISOString()});
+ if(req.method==='GET'&&path==='/api/capabilities')return send(res,200,{backend:true,login:'supabase-client',projects:'supabase-client',video_generation:providerReady(),video_provider_configured:Boolean(replicateToken&&replicateModel),payments:false,account_access:true,auth_configured:Boolean(supabaseUrl&&supabasePublicKey),browser_storyboard:true,voice_generation:false,talking_objects:{renderer:'local-procedural',max_characters:4,synthetic_speech:'on-device-espeak-ng',export:'MP4/WebM according to browser',neural_video:false},message:providerReady()?'Video requests enabled with configured limits.':'Video generation disabled until provider, auth and spending controls are configured.'});
+ if(req.method==='GET'&&path==='/api/access'){
+  if(!origin||!origins.includes(origin))return send(res,403,{error:'ORIGIN_NOT_ALLOWED'});
+  if(!supabaseUrl||!supabasePublicKey)return send(res,503,{error:'AUTH_NOT_CONFIGURED'});
+  let user;try{user=await auth(req)}catch{return send(res,503,{error:'AUTH_UNAVAILABLE'})}
+  if(!user)return send(res,401,{error:'AUTH_REQUIRED'});
+  return send(res,200,{...entitlement(user),localStudioFree:true,paymentsEnabled:false,providerEnabled:providerReady()});
+ }
  if(req.method==='GET'&&/^\/api\/videos\/[a-zA-Z0-9_-]+$/.test(path)){
   if(!origin||!origins.includes(origin))return send(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   let user;try{user=await auth(req)}catch{return send(res,503,{error:'AUTH_UNAVAILABLE'})}
@@ -53,6 +61,7 @@ const server=http.createServer(async(req,res)=>{
   if(!providerReady())return send(res,503,{error:'VIDEO_ENGINE_NOT_CONFIGURED',message:'Paid video generation is disabled. No credits charged.'});
   let user;try{user=await auth(req)}catch{return send(res,503,{error:'AUTH_UNAVAILABLE'})}
   if(!user)return send(res,401,{error:'AUTH_REQUIRED'});
+  if(!entitlement(user).premiumEligible)return send(res,403,{error:'TRIAL_EXPIRED',message:'Premium trial expired. Local animation is still free; subscriptions are not available yet.'});
   const today=new Date().toISOString().slice(0,10),key=today+':'+user.id;
   for(const k of usage.keys())if(!k.startsWith(today+':'))usage.delete(k);
   const count=usage.get(key)||0;

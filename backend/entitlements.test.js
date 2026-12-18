@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const {entitlement,DAY}=require('./entitlements');
+const t=Date.parse('2026-12-18T00:00:00Z');
+const ordinary={id:'example',created_at:new Date(t).toISOString(),app_metadata:{}};
+assert.equal(entitlement(null,t).plan,'guest');
+assert.equal(entitlement(ordinary,t).plan,'trial');
+assert.equal(entitlement(ordinary,t+DAY-1).premiumEligible,true);
+assert.equal(entitlement(ordinary,t+DAY).plan,'trial_expired');
+assert.equal(entitlement({...ordinary,user_metadata:{founder_access:true,role:'admin'}},t+DAY).premiumEligible,false);
+assert.equal(entitlement({...ordinary,app_metadata:{founder_access:true}},t+DAY*20).plan,'founder');
+assert.equal(entitlement({...ordinary,app_metadata:{role:'admin'}},t+DAY*20).plan,'founder');
+assert.equal(entitlement({...ordinary,created_at:'invalid'},t).premiumEligible,false);
+console.log('8 entitlement assertions passed');

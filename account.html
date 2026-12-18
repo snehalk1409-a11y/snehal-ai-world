@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Account | Snehal AI World</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
   <style>
     *{box-sizing:border-box}
     body{margin:0;font-family:Arial,sans-serif;background:#101022;color:white}
@@ -28,7 +28,7 @@
 <body>
 <header>
   <strong>Snehal AI World</strong>
-  <a href="templates.html">Templates</a>
+  <nav><a href="index.html">Home</a> · <a href="talking-objects.html">Talking Objects</a> · <a href="templates.html">Templates</a></nav>
 </header>
 
 <main>
@@ -48,7 +48,7 @@
   <section id="dashboard" class="hidden">
     <div class="card">
       <h2>Welcome!</h2>
-      <p id="userEmail"></p>
+      <p id="userEmail"></p><p id="accessStatus" role="status">Checking account access…</p><p><a href="talking-objects.html">Open free Talking Objects Studio</a></p><small>Local animation is free. Premium AI video and paid subscriptions are not enabled.</small>
       <button id="logoutButton" class="secondary">Logout</button>
     </div>
 
@@ -164,7 +164,28 @@ async function refreshAccount() {
   }
 
   $("userEmail").textContent = currentUser.email || "";
+  const verifiedUser=currentUser;
+  refreshEntitlement(verifiedUser);
   await loadProjects();
+}
+
+async function refreshEntitlement(verifiedUser) {
+  const box=$("accessStatus");
+  box.textContent="Checking your 24-hour trial and founder access…";
+  try {
+    const {data,error}=await db.auth.getSession();
+    if(error||!data.session?.access_token)throw Error("No session");
+    const response=await fetch("https://snehal-ai-world-api.onrender.com/api/access",{headers:{Authorization:"Bearer "+data.session.access_token},signal:AbortSignal.timeout(20000)});
+    if(!response.ok)throw Error("Account access unavailable");
+    const access=await response.json();
+    if(currentUser?.id!==verifiedUser.id)return;
+    if(access.plan==="founder")box.textContent="Founder access — no subscription fee. Premium processing remains subject to usage limits.";
+    else if(access.plan==="trial")box.textContent="24-hour premium trial ends "+new Date(access.trialEndsAt).toLocaleString()+". Premium generation is not available until the provider is enabled.";
+    else if(access.plan==="trial_expired")box.textContent="24-hour premium trial ended. Free Talking Objects Studio remains available.";
+    else box.textContent="Premium access unavailable. You can still use free Talking Objects Studio.";
+  } catch {
+    if(currentUser?.id===verifiedUser.id)box.textContent="Access status could not be checked. Free Talking Objects Studio remains available.";
+  }
 }
 
 $("projectForm").onsubmit = async event => {
