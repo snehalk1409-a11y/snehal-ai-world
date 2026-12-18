@@ -17,3 +17,6 @@ The debug APK is installable for testing. The unsigned release AAB is a build ar
 - Test Android System WebView current stable, Android 10 through Android 16. Browser encoder support can vary; use Chrome if MP4 is unavailable.
  
 Privacy: photo/audio loads locally; export remains on device. Project text/history uses Supabase. No microphone permission, analytics SDKs, storage-wide permission, embedded keys, or paid APIs are added.
+
+## Owner-controlled Play release
+The manual **Sign Android release for Play Console** workflow signs an actual unsigned build artifact using your private upload key. It never runs on a push or pull request. Configure the protected `play-release` GitHub environment with `PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_STORE_PASSWORD`, `PLAY_UPLOAD_KEY_ALIAS`, and `PLAY_UPLOAD_KEY_PASSWORD` secrets. Use an RSA upload key owned and backed up by the founder; never place keys in repository files, logs, or chat. Use the successful Android build run ID as the workflow input. It verifies the checksums, signs the AAB, verifies the signature, and publishes only the signed bundle and public certificate fingerprint. The workflow does not register, pay for, or publish to Google Play. The founder must confirm Play Console identity and app declarations, complete required testing and submit the signed release.

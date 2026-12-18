@@ -17,11 +17,14 @@ const floor=h*.69;ctx.fillStyle=gradient(0,floor,0,h,'#d2b3a1','#a38990');ctx.fi
 rr(w*.07,h*.08,w*.23,h*.29,.03,'#ffffff45');rr(w*.09,h*.10,w*.19,h*.25,.02,'#f6fbff70');line([[w*.185,h*.1],[w*.185,h*.35]],'#fff8',.008);
 ellipse(w*.83,h*.21,.065,.065,'#fff8');ellipse(w*.83,h*.21,.048,.048,'#fff3');
 for(let i=0;i<6;i++){line([[0,floor+i*.09],[w,floor+i*.09]],'#654f6018',.002)}
-const castCount=Math.max(2,Math.min(4,Number(config.castCount)||2));const stacked=castCount>2&&w/h<1.25;const scale=castCount===2?Math.min(w*.30,h*.38):stacked?Math.min(w*.24,h*.205):Math.min(w*.17,h*.32);
+const castCount=Math.max(2,Math.min(4,Number(config.castCount)||2));const stacked=castCount>2&&w/h<1.25;const scale=castCount===2?Math.min(w*(config.style==='mesh'?.36:.30),h*.38):stacked?Math.min(w*.24,h*.205):Math.min(w*.17,h*.32);
 if(stacked){rr(w*.06,h*.39,w*.88,h*.018,.008,'#bca9b7');}
 const fontFor=text=>/[\u0900-\u097f]/.test(text)?'"Noto Sans Devanagari", sans-serif':/[\u0c80-\u0cff]/.test(text)?'"Noto Sans Kannada", sans-serif':'Arial, sans-serif';
 function object(kind,photo,who,x,phase,baseY=floor-.04){const speaking=scene?.who===who,local=scene?t-scene.start:0,em=speaking?scene.emotion:'talk';const swing=Math.sin(t*5+phase),dance=em==='dance',walk=em==='walk',laugh=em==='laugh';const bounce= Math.sin(t*(dance?9:4)+phase)*(dance?.08:laugh?.045:.018);const px=x+(walk?Math.sin(local*2)*scale*.16:0);const base=baseY;
-ellipse(px,base+.018,scale*.50,scale*.085,'#352e4430');ctx.save();ctx.translate(px,base+bounce*scale);ctx.scale(scale,scale);ctx.rotate(swing*(dance?.15:.028));
+ellipse(px,base+.018,scale*.50,scale*.085,'#352e4430');
+if(config.style==='mesh'&&globalThis.TalkingMesh?.render(ctx,kind,x,base,scale,t,phase,local,speaking,em,level)){
+const label=config['name'+who]||names[kind];ctx.font='700 '+Math.min(.048,w*.045)+'px '+fontFor(label);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#282b42';ctx.fillText(label,px,base+scale*.36,scale*1.45);return
+}ctx.save();ctx.translate(px,base+bounce*scale);ctx.scale(scale,scale);ctx.rotate(swing*(dance?.15:.028));
 const [light,dark]=palettes[kind]||palettes.photo;const body=config.style==='flat'?dark:gradient(-.44,-.95,.42,.15,light,dark);const limb='#313244',hands=light;
 for(const side of [-1,1]){const foot=walk?Math.sin(t*9+side)*.12:0;line([[side*.18,-.16],[side*.22,.025+foot],[side*.26,.10+foot]],limb,.075);ellipse(side*.26,.10+foot,.14,.065,'#343042');
 const armY=speaking?Math.sin(t*7+side)*.13-.24:-.10;line([[side*.32,-.48],[side*.49,-.34],[side*.64,armY]],limb,.061);ellipse(side*.64,armY,.085,.079,hands)}

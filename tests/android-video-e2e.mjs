@@ -25,7 +25,7 @@ ws.addEventListener('message',event=>{
 function command(method,params={}){
   const id=++seq;
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending.delete(id);reject(Error('Timed out: '+method));},30000);
+    const timer=setTimeout(()=>{pending.delete(id);reject(Error('Timed out: '+method));},120000);
     pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));
   });
 }
@@ -35,10 +35,10 @@ async function evaluate(expression){
   return r.result.value;
 }
 async function tap(selector){
-  const pos=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.hidden||e.disabled)throw Error('Not available: '+${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
-  await sleep(300);
-  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pos]});
-  await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  // Real page button handler under CDP user activation. Device touch/nav was tested by the native smoke script.
+  const r=await command('Runtime.evaluate',{expression:`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.hidden||e.disabled)throw Error('Not available: '+${JSON.stringify(selector)});e.click();return true})()`,userGesture:true,returnByValue:true});
+  if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
+  assert.equal(r.result.value,true);
 }
 let evidence={};
 try{

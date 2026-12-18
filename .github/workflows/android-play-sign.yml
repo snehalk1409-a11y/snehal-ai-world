@@ -1,0 +1,55 @@
+name: Sign Android release for Play Console
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful Android build run ID (artifact must not have expired)
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: play-release
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: snehal-ai-world-android-packages
+          path: android-dist
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify build artifacts
+        run: cd android-dist && sha256sum -c SHA256SUMS.txt
+      - name: Sign with owner's private Play upload key
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$PLAY_UPLOAD_KEYSTORE_BASE64" && test -n "$PLAY_UPLOAD_STORE_PASSWORD" && test -n "$PLAY_UPLOAD_KEY_ALIAS" && test -n "$PLAY_UPLOAD_KEY_PASSWORD" || { echo "Founder must configure private Play upload-key secrets."; exit 1; }
+          umask 077
+          keyfile="$(mktemp "$RUNNER_TEMP/play-upload.XXXXXX")"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$PLAY_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          mkdir -p signed-release
+          jarsigner -keystore "$keyfile" -storepass:env PLAY_UPLOAD_STORE_PASSWORD -keypass:env PLAY_UPLOAD_KEY_PASSWORD -sigalg SHA256withRSA -digestalg SHA-256 -signedjar signed-release/Snehal-AI-World-release.aab android-dist/Snehal-AI-World-unsigned.aab "$PLAY_UPLOAD_KEY_ALIAS"
+          jarsigner -verify -verbose -certs signed-release/Snehal-AI-World-release.aab > "$RUNNER_TEMP/saw-signature-verification.txt"
+          grep -q 'jar verified' "$RUNNER_TEMP/saw-signature-verification.txt"
+          keytool -list -v -keystore "$keyfile" -storepass:env PLAY_UPLOAD_STORE_PASSWORD -alias "$PLAY_UPLOAD_KEY_ALIAS" | grep -E 'SHA256:' > signed-release/UPLOAD-CERT-SHA256.txt
+          (cd signed-release && sha256sum Snehal-AI-World-release.aab > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snehal-ai-world-signed-release
+          path: signed-release/
+          retention-days: 7
+          if-no-files-found: error
