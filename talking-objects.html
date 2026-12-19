@@ -24,9 +24,32 @@ const templates=[
 ['💬','English Learning','book','phone','A: Good morning! How are you?\nB: I am fine, thank you.'],
 ['🖥️','Computer Basics','laptop','phone','A: What is software?\nB: Software is a set of instructions that a computer runs.'],
 ['🤝','Moral Story','apple','banana','A: Would you like to share?\nB: Yes, sharing helps us care for others.']];
+const translations={
+'mr-IN':[
+' A: तू सारखा चार्जिंगला का असतोस?\nB: [laugh] मोबाईललाही विश्रांती हवी ना!',
+'A: पुन्हा मीटिंग?\nB: [laugh] माझा तिसरा चहा झाला!',
+'A: जेवणानंतर सगळे मला पाहतात.\nB: [laugh] जेवणाआधी सगळे माझ्याकडे येतात!',
+'A: गृहपाठ झाला का?\nB: [laugh] मी दिवसभर इथेच बसलो आहे!',
+'A: मी सफरचंद आहे.\nB: मी केळे आहे.\nA: आपण दोघेही फळे आहोत.',
+'A: दोन अधिक तीन किती?\nB: पाच!\nA: बरोबर. बेरीज म्हणजे संख्या एकत्र करणे.',
+'A: वनस्पती प्रकाश, पाणी आणि कार्बन डायऑक्साइड वापरून साखर तयार करतात.\nB: या प्रक्रियेला प्रकाशसंश्लेषण म्हणतात.',
+'A: Good morning म्हणजे शुभ सकाळ.\nB: Thank you म्हणजे धन्यवाद.',
+'A: सॉफ्टवेअर म्हणजे काय?\nB: संगणक चालवतो त्या सूचनांचा संच म्हणजे सॉफ्टवेअर.',
+'A: आपण वाटून घेऊया का?\nB: हो, वाटून घेतल्याने एकमेकांची काळजी घेता येते.'],
+'hi-IN':[
+'A: तुम हमेशा चार्ज क्यों होते रहते हो?\nB: [laugh] मोबाइल को भी आराम चाहिए!',
+'A: फिर मीटिंग?\nB: [laugh] मेरी तीसरी चाय हो गई!',
+'A: खाने के बाद सब मुझे देखते हैं।\nB: [laugh] खाने से पहले सब मेरे पास आते हैं!',
+'A: गृहकार्य पूरा हुआ?\nB: [laugh] मैं दिन भर यहीं बैठा हूँ!',
+'A: मैं सेब हूँ।\nB: मैं केला हूँ।\nA: हम दोनों फल हैं।',
+'A: दो और तीन कितने होते हैं?\nB: पाँच!\nA: सही। जोड़ में संख्याएँ मिलती हैं।',
+'A: पौधे प्रकाश, पानी और कार्बन डाइऑक्साइड से शर्करा बनाते हैं।\nB: इसे प्रकाश संश्लेषण कहते हैं।',
+'A: Good morning का मतलब शुभ प्रभात है।\nB: Thank you का मतलब धन्यवाद है।',
+'A: सॉफ्टवेयर क्या है?\nB: कंप्यूटर द्वारा चलाए जाने वाले निर्देशों का समूह।',
+'A: क्या हम बाँटकर खाएँ?\nB: हाँ, बाँटने से हम एक दूसरे का ख्याल रखते हैं।']};
 function button(label,parent){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;parent.append(b);return b}
 function assign(w,k){const n='ABCD'.indexOf(w)+1;if(Number(get('castCount').value)<n){get('castCount').value=String(n);get('castCount').dispatchEvent(new Event('change'))}get('kind'+w).value=k;get('kind'+w).dispatchEvent(new Event('change'))}
-for(const [icon,label,a,b,script] of templates){button(icon+' '+label,get('templateCards')).onclick=()=>{if(get('script').value.trim()&&!confirm('Replace current dialogue with this template?'))return;get('castCount').value='2';get('castCount').dispatchEvent(new Event('change'));assign('A',a);assign('B',b);get('language').value='en-IN';get('language').dispatchEvent(new Event('change'));get('script').value=script;get('script').dispatchEvent(new Event('input'));get('title').value=label;get('libraryStatus').textContent=label+' loaded. English sample dialogue; edit or translate before export.'}}
+for(const [icon,label,a,b,script] of templates){button(icon+' '+label,get('templateCards')).onclick=()=>{if(get('script').value.trim()&&!confirm('Replace current dialogue with this template?'))return;get('castCount').value='2';get('castCount').dispatchEvent(new Event('change'));assign('A',a);assign('B',b);const lang=get('language').value,localized=translations[lang]?.[templates.findIndex(t=>t[1]===label)];if(!localized&&lang!=='en-IN'){get('language').value='en-IN';get('language').dispatchEvent(new Event('change'));}get('script').value=localized?localized.trim():script;get('script').dispatchEvent(new Event('input'));get('title').value=label;get('libraryStatus').textContent=label+' loaded. Review and edit the sample dialogue before export.'}}
 for(const k of E.kinds.filter(k=>k!=='photo')){const b=button(E.names[k],get('characterCards'));const canvas=document.createElement('canvas');canvas.width=180;canvas.height=120;canvas.style.cssText='width:100%;display:block;border-radius:6px;margin-bottom:5px';b.prepend(canvas);try{E.draw(canvas.getContext('2d'),canvas,null,0,{castCount:2,kindA:k,kindB:k,nameA:'',nameB:'',style:'shaded',background:'studio',captions:false},0)}catch{}b.onclick=()=>{const w=get('librarySlot').value;assign(w,k);get('libraryStatus').textContent=E.names[k]+' selected for character '+w;}}
 })();
 </script></body></html>
