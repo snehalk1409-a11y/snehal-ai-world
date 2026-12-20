@@ -33,6 +33,10 @@ async function readBody(req){
 }
 const server=http.createServer(async(req,res)=>{
  const origin=req.headers.origin;
+ res.setHeader('x-frame-options','DENY');
+ res.setHeader('referrer-policy','no-referrer');
+ res.setHeader('x-content-type-options','nosniff');
+ res.setHeader('permissions-policy','camera=(), microphone=(), geolocation=()');
  if(origin&&origins.includes(origin)){res.setHeader('access-control-allow-origin',origin);res.setHeader('vary','Origin');}
  res.setHeader('access-control-allow-methods','GET, POST, OPTIONS');
  res.setHeader('access-control-allow-headers','Content-Type, Authorization');
